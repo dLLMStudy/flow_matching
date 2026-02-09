@@ -3,7 +3,7 @@ defaults:
   - override hydra/launcher: submitit_slurm
 
 compute:
-  ngpus: 8
+  ngpus: 1
   nodes: 1
 
 logging:
@@ -16,20 +16,20 @@ logging:
   group: null
 
 data:
-  train: fineweb-edu
+  train: wikitext103
   valid: wikitext103
-  cache_dir: /path/to/cache/dir
+  cache_dir: /home/hanjun/Flu/pretrain/data_cache
   num_workers: 8
 
 training:
-  batch_size: 512
+  batch_size: 32
   snapshot: 2000
   eval_freq: 20000
   perplexity_freq: 20000
   seed: 42
 
 eval:
-  batch_size: 512
+  batch_size: 32
   sample_batch_size: 16
   perplexity: True
   perplexity_batch_size: 16
@@ -49,22 +49,22 @@ optim:
   log_lr_every: ${logging.log_lr_every}
 
 flow:
-  source_distribution: uniform  # [uniform, mask]
-  loss_function: cross_entropy  # [cross_entropy, generalized_kl]
+  source_distribution: delta  # [uniform, mask, delta]
+  loss_function: edit  # [cross_entropy, generalized_kl, edit]
   exponent: 1.
   scheduler_type: polynomial
   sampling_steps: 1024
 
 model:
-  hidden_size: 768
-  cond_dim: 128
-  length: 1024
-  n_blocks: 12
-  n_heads: 12
+  hidden_size: 256
+  cond_dim: 64
+  length: 512
+  n_blocks: 6
+  n_heads: 8
   dropout: 0.1
-  compile: true
+  compile: false
 
-hydra_dir: /path/to/hydra/dir
+hydra_dir: /home/hanjun/Flu/pretrain/flow_matching/examples/text/logs
 
 hydra:
   run:

@@ -51,7 +51,7 @@ class TrainLogger:
 
         self._init_text_logger(rank=rank)
 
-        self.enable_wandb = self.cfg.logging.enable_wandb and (rank == 0)
+        self.enable_wandb = False#self.cfg.logging.enable_wandb and (rank == 0)
 
         if self.enable_wandb:
             self._init_wandb()

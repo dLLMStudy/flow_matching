@@ -7,7 +7,7 @@
 import torch
 from torch import Tensor
 from torch.nn.modules.loss import _Loss
-
+from torch import nn
 from flow_matching.path import MixtureDiscreteProbPath
 
 
@@ -78,3 +78,17 @@ class MixturePathGeneralizedKL(_Loss):
             return loss
         else:
             raise ValueError(f"{self.reduction} is not a valid value for reduction")
+
+class EditLoss(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+
+    def forward(self, lambdas: Tensor, logits: Tensor, z_t: Tensor, z_1: Tensor, t: Tensor, kappa_t: Tensor, d_kappa_t: Tensor) -> Tensor:
+        pos_idx = torch.where(z_t == -1, 0, 1).cumsum(-1) - 1
+        batch_idx = torch.arange(logits.size(0), device=logits.device).unsqueeze(1).expand_as(z_1)
+        log_u_t = logits[batch_idx, pos_idx, z_1][z_t == -1]
+        sched_coeff = (d_kappa_t/(1.0-kappa_t+1e-4)).unsqueeze(-1).expand_as(z_t)
+        sched_coeff = sched_coeff[z_t == -1]
+        loss = lambdas.sum()-(sched_coeff * log_u_t).sum()
+
+        return loss

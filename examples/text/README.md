@@ -116,6 +116,21 @@ This example partially use code from:
 - [GLIDE: Towards Photorealistic Image Generation and Editing with Text-Guided Diffusion Models](https://github.com/openai/glide-text2im/)
 - [TorchData](https://github.com/pytorch/data/tree/main)
 
+## One possible way to implement:
+1. Create a new **SourceDistribution** in *flow.py*
+    - sample a (z_0, z_1) given x_1
+2. Write utils to remove $\epsilon$-tokens, and pad for batching.
+    - input to model: shape [B, SEQ_LEN, VOCAB_SIZE]
+    - where all sequences are right padded to max length.
+3. Modify the model to output **insertion_lambdas** and **logits**.
+    - **insertion_lambdas**: [B, SEQ_LEN] <- extra head
+    - **logits**: [B, SEQ_LEN, VOCAB_SIZE]
+4. Create a custom **EditLoss** class
+    - implement the loss by modifying the pseudocode in paper.
+    - you will need $\kappa_t$ and $\dot{\kappa_t}$ from the scheduler.
+5. modify *config.yaml* to use your new **SourceDistribution** and **EditLoss**.
+    - Also reduce model size to fit in a single Colab GPU for testing.
+
 ## License
 
 The majority of the code in this example is licensed under CC-BY-NC, however portions of the project are available under separate license terms: 

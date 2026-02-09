@@ -9,7 +9,7 @@ from contextlib import nullcontext
 from typing import Optional
 
 import torch
-from flow_matching.loss import MixturePathGeneralizedKL
+from flow_matching.loss import MixturePathGeneralizedKL, EditLoss
 from flow_matching.path import ProbPath
 from omegaconf.dictconfig import DictConfig
 from torch import nn, Tensor
@@ -96,21 +96,29 @@ def step(
 
     # Sample from path
     with torch.no_grad():
-        x_0 = source_distribution.sample_like(x_1)
+        z_0 = source_distribution.sample_like(x_1)
+        z_1 = x_1 # No deletions
         t = torch.rand(x_1.shape[0], device=x_1.device) * (1.0 - time_epsilon)
-        path_sample = path.sample(t=t, x_0=x_0, x_1=x_1)
+        path_sample = path.sample(t=t, x_0=z_0, x_1=z_1)
 
+    z_t = path_sample.x_t
+    x_t = source_distribution.strip_epsilon_tokens(z_t)
     # Forward and compute loss
     ctx = nullcontext() if training else torch.no_grad()
 
     with ctx:
-        logits = state.model(x_t=path_sample.x_t, time=path_sample.t)
+        logits = state.model(x_t=x_t, time=path_sample.t)
+        lambdas = torch.randn(*x_t.shape[:2]).to(x_t.device)
 
         if isinstance(loss_fn, nn.CrossEntropyLoss):
             loss = loss_fn(logits.flatten(0, 1), x_1.flatten(0, 1)).mean()
         elif isinstance(loss_fn, MixturePathGeneralizedKL):
             loss = loss_fn(
-                logits=logits, x_1=x_1, x_t=path_sample.x_t, t=path_sample.t
+                logits=logits, x_1=x_1, x_t=x_t, t=path_sample.t
+            ).mean()
+        elif isinstance(loss_fn, EditLoss):
+            loss = loss_fn(
+                logits=logits, lambdas=lambdas, z_t=z_t, z_1=z_1, t=path_sample.t, kappa_t=path_sample.kappa_t, d_kappa_t=path_sample.d_kappa_t
             ).mean()
         else:
             raise ValueError("Invalid loss function")

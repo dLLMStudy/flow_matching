@@ -79,14 +79,17 @@ class MixtureDiscreteProbPath(ProbPath):
         """
         self.assert_sample_shape(x_0=x_0, x_1=x_1, t=t)
 
-        sigma_t = self.scheduler(t).sigma_t
+        sched = self.scheduler(t)
+        sigma_t, d_sigma_t = sched.sigma_t, sched.d_sigma_t
 
+        kappa_t = 1 - sigma_t
+        d_kappa_t = -d_sigma_t
         sigma_t = expand_tensor_like(input_tensor=sigma_t, expand_to=x_1)
 
         source_indices = torch.rand(size=x_1.shape, device=x_1.device) < sigma_t
         x_t = torch.where(condition=source_indices, input=x_0, other=x_1)
 
-        return DiscretePathSample(x_t=x_t, x_1=x_1, x_0=x_0, t=t)
+        return DiscretePathSample(x_t=x_t, x_1=x_1, x_0=x_0, t=t, kappa_t=kappa_t, d_kappa_t=d_kappa_t)
 
     def posterior_to_velocity(
         self, posterior_logits: Tensor, x_t: Tensor, t: Tensor

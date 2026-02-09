@@ -51,3 +51,5 @@ class DiscretePathSample:
     x_t: Tensor = field(
         metadata={"help": "samples X_t ~ p_t(X_t), shape (batch_size, ...)."}
     )
+    kappa_t: Tensor
+    d_kappa_t: Tensor
