@@ -102,13 +102,12 @@ def step(
         path_sample = path.sample(t=t, x_0=z_0, x_1=z_1)
 
     z_t = path_sample.x_t
-    x_t = source_distribution.strip_epsilon_tokens(z_t)
+    x_t, mask = source_distribution.strip_epsilon_tokens(z_t)
     # Forward and compute loss
     ctx = nullcontext() if training else torch.no_grad()
 
     with ctx:
-        logits = state.model(x_t=x_t, time=path_sample.t)
-        lambdas = torch.randn(*x_t.shape[:2]).to(x_t.device)
+        lambdas, logits = state.model(x_t=x_t, time=path_sample.t, mask = mask)
 
         if isinstance(loss_fn, nn.CrossEntropyLoss):
             loss = loss_fn(logits.flatten(0, 1), x_1.flatten(0, 1)).mean()

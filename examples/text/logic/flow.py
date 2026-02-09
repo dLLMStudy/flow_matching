@@ -76,13 +76,15 @@ class DeltaSourceDistribution(SourceDistribution):
         result = torch.where(range >= c.unsqueeze(1), self.epsilon_token, tensor_like)
         return result
     
-    def strip_epsilon_tokens(self, z_t: Tensor) -> Tensor:
+    def strip_epsilon_tokens(self, z_t: Tensor) -> Tuple[Tensor, Tensor]:
         # remove all epsilon tokens from z_t
         # pad all sequences to the max length in the batch
         keep = [seq[seq != self.epsilon_token] for seq in z_t]
-        max_len = max([len(seq) for seq in keep])
+        lens = (z_t != self.epsilon_token).sum(dim=1)
+        max_len = max(lens)
         padded = [F.pad(seq, (0, max_len - len(seq)), value=self.pad_token) for seq in keep]
-        return torch.stack(padded, dim=0)
+        mask = torch.arange(max_len, device=z_t.device).unsqueeze(0) < lens.unsqueeze(-1)
+        return torch.stack(padded, dim=0), mask
     
 def get_path(scheduler_type: str, exponent: Optional[float] = None) -> ProbPath:
     if scheduler_type == "polynomial":

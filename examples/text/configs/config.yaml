@@ -51,7 +51,7 @@ optim:
 flow:
   source_distribution: delta  # [uniform, mask, delta]
   loss_function: edit  # [cross_entropy, generalized_kl, edit]
-  exponent: 1.
+  exponent: 3.
   scheduler_type: polynomial
   sampling_steps: 1024
 

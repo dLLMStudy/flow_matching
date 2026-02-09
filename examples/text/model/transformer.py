@@ -130,7 +130,7 @@ class DDiTBlock(nn.Module):
         self.adaLN_modulation.weight.data.zero_()
         self.adaLN_modulation.bias.data.zero_()
 
-    def forward(self, x: Tensor, rotary_cos_sin: Tensor, c: Tensor) -> Tensor:
+    def forward(self, x: Tensor, rotary_cos_sin: Tensor, c: Tensor, mask: Tensor) -> Tensor:
         batch_size, seq_len = x.shape[0], x.shape[1]
 
         (
@@ -167,7 +167,7 @@ class DDiTBlock(nn.Module):
 
         q, k, v = (item.transpose(1, 2) for item in (q, k, v))
 
-        x = F.scaled_dot_product_attention(query=q, key=k, value=v)
+        x = F.scaled_dot_product_attention(query=q, key=k, value=v, attn_mask=mask[:, None, None, :])
         x = rearrange(x, "b h s d -> b s (h d)", b=batch_size)
         x = bias_dropout_add_scale(
             x=self.attn_out(x),
@@ -192,8 +192,12 @@ class DDitFinalLayer(nn.Module):
         super().__init__()
         self.norm_final = LayerNorm(hidden_size)
         self.linear = nn.Linear(hidden_size, out_channels)
+        self.lambda_linear = nn.Linear(hidden_size, 1)
+        
         self.linear.weight.data.zero_()
         self.linear.bias.data.zero_()
+        self.lambda_linear.weight.data.zero_()
+        self.lambda_linear.bias.data.zero_()
 
         self.adaLN_modulation = nn.Linear(cond_dim, 2 * hidden_size, bias=True)
         self.adaLN_modulation.weight.data.zero_()
@@ -202,9 +206,10 @@ class DDitFinalLayer(nn.Module):
     def forward(self, x: Tensor, c: Tensor) -> Tensor:
         shift, scale = self.adaLN_modulation(c)[:, None].chunk(2, dim=2)
         x = modulate(x=self.norm_final(x), shift=shift, scale=scale)
-        x = self.linear(x)
+        lambda_inserts = self.lambda_linear(x)
+        logits_inserts = self.linear(x)
 
-        return x
+        return lambda_inserts, logits_inserts
 
 
 class Transformer(nn.Module):
@@ -242,7 +247,7 @@ class Transformer(nn.Module):
             cond_dim=config.cond_dim,
         )
 
-    def forward(self, x_t: Tensor, time: Tensor) -> Tensor:
+    def forward(self, x_t: Tensor, time: Tensor, mask: Tensor) -> Tensor:
         x = self.vocab_embed(x_t)
         c = F.silu(self.time_embedding(time=time))
 
@@ -250,8 +255,8 @@ class Transformer(nn.Module):
 
         with torch.amp.autocast("cuda", dtype=torch.bfloat16):
             for i in range(len(self.blocks)):
-                x = self.blocks[i](x=x, rotary_cos_sin=rotary_cos_sin, c=c)
+                x = self.blocks[i](x=x, rotary_cos_sin=rotary_cos_sin, c=c, mask=mask)
 
-            x = self.output_layer(x=x, c=c)
+            lambda_inserts, logits_inserts = self.output_layer(x=x, c=c)
 
-        return x
+        return lambda_inserts, logits_inserts
